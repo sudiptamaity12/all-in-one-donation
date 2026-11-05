@@ -1,0 +1,5 @@
+Remove-Item -Path "check_docker.py", "check_path.py", "check_stat.py", "check_winget.py", "check_xampp.py", "do_it.py", "find_mysql.py", "find_mysqld.py", "find_services.py", "run_setup2.py", "run_setup_mysql.py", "run_test.bat", "run_wmic.py", "setup_mysql.py", "test_mysql.py" -ErrorAction SilentlyContinue
+Remove-Item -Path "backend\check_blood.py", "backend\check_db.py", "backend\debug_post.py", "backend\do_makemigrations.py", "backend\make_migrations.py", "backend\mysql_migration_helper.py", "backend\mytrace.py", "backend\populate_ngos.py", "backend\run_backend.bat", "backend\run_migration.bat", "backend\seed_db.py", "backend\test.ps1", "backend\test_api.py", "backend\test_perm.py", "backend\test_pickup.py", "backend\test_pickup_req.py", "backend\test_post.py", "backend\test_routing.py", "backend\test_script.py", "backend\traceback_test.py", "backend\verify.py" -ErrorAction SilentlyContinue
+Remove-Item -Path "backend\django.log" -ErrorAction SilentlyContinue
+Remove-Item -Path "backend\db.sqlite3.backup" -ErrorAction SilentlyContinue
+Remove-Item -Path "backend\MYSQL_MIGRATION_GUIDE.md" -ErrorAction SilentlyContinue
