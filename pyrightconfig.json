@@ -1,7 +1,8 @@
 {
-    "venvPath": "c:/Users/SUDIPTA/OneDrive/Desktop/DONATION/backend",
+    "venvPath": "backend",
     "venv": ".venv",
     "extraPaths": [
-        "backend"
+        "backend",
+        "backend/.venv/Lib/site-packages"
     ]
 }
