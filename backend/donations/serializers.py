@@ -111,10 +111,8 @@ class MoneyDonationSerializer(serializers.ModelSerializer):
 
     def validate_payment_screenshot(self, value):
         if value:
-            if value.size > 5 * 1024 * 1024:
-                raise serializers.ValidationError("Screenshot file size cannot exceed 5MB.")
-            if not value.content_type.startswith('image/') and value.content_type != 'application/pdf':
-                raise serializers.ValidationError("Invalid file type. Only images and PDFs are allowed.")
+            from core.serializers import _validate_safe_file
+            return _validate_safe_file(value, ['pdf', 'png', 'jpg', 'jpeg'], 5 * 1024 * 1024, "Screenshot")
         return value
 
     def validate_transaction_id(self, value):

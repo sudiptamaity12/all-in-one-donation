@@ -148,7 +148,9 @@ class NGOVerificationSubmitView(generics.GenericAPIView):
         return Response(NGOProfileSerializer(new_profile).data, status=status.HTTP_200_OK if profile else status.HTTP_201_CREATED)
 
 
-# pyrefly: ignore [missing-import]
+import mimetypes
+import os
+from django.conf import settings
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 class QueryParameterJWTAuthentication(JWTAuthentication):
@@ -161,7 +163,7 @@ class QueryParameterJWTAuthentication(JWTAuthentication):
         return header
 
 class SecureDocumentDownloadView(generics.GenericAPIView):
-    authentication_classes = [QueryParameterJWTAuthentication]
+    authentication_classes = [JWTAuthentication, QueryParameterJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, profile_id, doc_field, *args, **kwargs):
@@ -179,7 +181,78 @@ class SecureDocumentDownloadView(generics.GenericAPIView):
         if not file_field:
             raise Http404("Document has not been uploaded.")
             
-        return FileResponse(file_field.open(), content_type='application/octet-stream')
+        content_type, _ = mimetypes.guess_type(file_field.name)
+        if not content_type:
+            content_type = 'application/octet-stream'
+
+        response = FileResponse(file_field.open('rb'), content_type=content_type)
+        response['Content-Disposition'] = f'inline; filename="{os.path.basename(file_field.name)}"'
+        return response
+
+
+class SecureProtectedMediaView(generics.GenericAPIView):
+    """
+    Authenticated proxy view for sensitive media files like payment proofs and sensitive documents.
+    """
+    authentication_classes = [JWTAuthentication, QueryParameterJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, path, *args, **kwargs):
+        from donations.models import Donation, MoneyDonation
+
+        # Clean path to prevent path traversal
+        clean_path = os.path.normpath(path).lstrip('\\/')
+        if '..' in clean_path:
+            raise Http404("Invalid path.")
+
+        # Check permissions depending on category
+        user = request.user
+        is_admin = user.is_staff or user.is_superuser
+
+        full_disk_path = os.path.join(settings.MEDIA_ROOT, clean_path)
+        if not os.path.isfile(full_disk_path):
+            raise Http404("File not found.")
+
+        # Payment proofs authorization check
+        if clean_path.startswith(('payment_proofs/', 'payment_proofs\\')):
+            if not is_admin:
+                filename_pattern = os.path.basename(clean_path)
+                # Check if this user is the donor who uploaded the proof
+                is_donor_proof = (
+                    MoneyDonation.objects.filter(donor=user, payment_screenshot__icontains=filename_pattern).exists() or
+                    Donation.objects.filter(donor=user, payment_proof_image__icontains=filename_pattern).exists()
+                )
+                if not is_donor_proof:
+                    return Response({"detail": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
+
+        # NGO documents authorization check
+        elif clean_path.startswith(('ngo_documents/', 'ngo_documents\\')):
+            # Logos are public, verification certificates are confidential
+            if not clean_path.startswith(('ngo_documents/logos/', 'ngo_documents\\logos\\')):
+                if not is_admin:
+                    filename_pattern = os.path.basename(clean_path)
+                    try:
+                        ngo_prof = getattr(user, 'ngo_profile', None)
+                        if not ngo_prof:
+                            return Response({"detail": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
+                        # Check whether this document belongs to this user's NGO profile
+                        belongs_to_user = any(
+                            getattr(ngo_prof, fld) and filename_pattern in str(getattr(ngo_prof, fld))
+                            for fld in ['registration_certificate', 'pan_document', 'gst_certificate', 'certificate_80G', 'certificate_12A']
+                        )
+                        if not belongs_to_user:
+                            return Response({"detail": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
+                    except Exception:
+                        return Response({"detail": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
+
+        content_type, _ = mimetypes.guess_type(full_disk_path)
+        if not content_type:
+            content_type = 'application/octet-stream'
+
+        response = FileResponse(open(full_disk_path, 'rb'), content_type=content_type)
+        response['Content-Disposition'] = f'inline; filename="{os.path.basename(clean_path)}"'
+        return response
+
 
 
 class AdminNGOListView(generics.ListAPIView):
@@ -285,10 +358,13 @@ logger = logging.getLogger(__name__)
 
 
 def get_client_ip(request):
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        return x_forwarded_for.split(',')[0]
-    return request.META.get('REMOTE_ADDR')
+    # Only trust X-Forwarded-For if explicitly configured via USE_X_FORWARDED_FOR in settings/env
+    use_forwarded = getattr(settings, 'USE_X_FORWARDED_FOR', False)
+    if use_forwarded:
+        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+        if x_forwarded_for:
+            return x_forwarded_for.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR', '')
 
 class ForgotPasswordView(APIView):
     permission_classes = ()

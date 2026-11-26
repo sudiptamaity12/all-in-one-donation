@@ -29,8 +29,12 @@ from core.admin_views import (
     AdminDashboardStatsView, AdminUserListView, AdminUserActionView,
     AdminCampaignListView, AdminCampaignActionView, AdminDonationListView
 )
+from core.views import SecureProtectedMediaView
 
 urlpatterns = [
+    # Intercept sensitive media paths before general media serving
+    re_path(r'^media/(?P<path>(ngo_documents|payment_proofs)/.*)$', SecureProtectedMediaView.as_view(), name='secure_media'),
+
     path('admin/', admin.site.urls),
     path('api/users/', include('core.urls')),
     path('api/admin/stats/', AdminDashboardStatsView.as_view(), name='api_admin_stats'),

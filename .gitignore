@@ -42,3 +42,10 @@ htmlcov/
 # Temporary
 *.tmp
 *.temp
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Logs
+*.log

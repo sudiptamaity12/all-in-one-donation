@@ -12,7 +12,7 @@ from .serializers import CampaignSerializer, DonationSerializer, ClaimSerializer
 # pyrefly: ignore [missing-import]
 from django.utils import timezone
 # pyrefly: ignore [missing-import]
-from core.permissions import IsVerifiedNGO
+from core.permissions import IsVerifiedNGO, IsOwnerOrAdminOrReadOnly
 from django.core.mail import send_mail
 from django.conf import settings
 from .models import DonationLog, AdminRemarks, ItemDonationLog, Conversation, Message, Notification
@@ -39,6 +39,8 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
             return [permissions.AllowAny()]
+        if self.action in ['update', 'partial_update', 'destroy']:
+            return [permissions.IsAuthenticated(), IsOwnerOrAdminOrReadOnly()]
         return [IsVerifiedNGO()]
 
     def perform_create(self, serializer):
@@ -53,6 +55,8 @@ class DonationViewSet(viewsets.ModelViewSet):
         # pyrefly: ignore [missing-import]
         if self.action in ['list', 'retrieve']:
             return [permissions.AllowAny()]
+        if self.action in ['update', 'partial_update', 'destroy']:
+            return [permissions.IsAuthenticated(), IsOwnerOrAdminOrReadOnly()]
         # pyrefly: ignore [missing-import]
         return [permissions.IsAuthenticated()]
 
@@ -178,13 +182,16 @@ class DonationViewSet(viewsets.ModelViewSet):
             action="Donation Completed",
             actor=request.user
         )
-        Notification.objects.create(
-            user=donation.donor if request.user != donation.donor else Claim.objects.filter(donation=donation).first().ngo,
-            title="Donation Completed",
-            message=f"Donation '{donation.title}' is now marked as completed.",
-            notification_type="DONATION_COMPLETED",
-            related_donation=donation
-        )
+        claim_obj = Claim.objects.filter(donation=donation).first()
+        notify_target = donation.donor if request.user != donation.donor else (claim_obj.ngo if claim_obj else None)
+        if notify_target:
+            Notification.objects.create(
+                user=notify_target,
+                title="Donation Completed",
+                message=f"Donation '{donation.title}' is now marked as completed.",
+                notification_type="DONATION_COMPLETED",
+                related_donation=donation
+            )
         
         return Response({"detail": "Successfully completed donation."})
 

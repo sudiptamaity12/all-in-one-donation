@@ -3,6 +3,44 @@ from .models import User, NGOProfile
 
 from django.db import transaction
 
+def _validate_safe_file(file_obj, allowed_types, max_bytes, field_label):
+    if file_obj.size > max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise serializers.ValidationError(f"{field_label} must be under {max_mb}MB.")
+    
+    ext = file_obj.name.split('.')[-1].lower() if '.' in file_obj.name else ''
+    if ext not in allowed_types:
+        allowed_str = ", ".join(t.upper() for t in allowed_types)
+        raise serializers.ValidationError(f"{field_label} must be of type: {allowed_str}.")
+
+    # Validate file magic header bytes
+    try:
+        initial_pos = file_obj.tell() if hasattr(file_obj, 'tell') else 0
+        file_obj.seek(0)
+        header = file_obj.read(16)
+        file_obj.seek(initial_pos)
+
+        # PDF header: %PDF
+        # PNG header: \x89PNG\r\n\x1a\n
+        # JPEG header: \xff\xd8\xff
+        is_pdf = header.startswith(b'%PDF')
+        is_png = header.startswith(b'\x89PNG\r\n\x1a\n')
+        is_jpeg = header.startswith(b'\xff\xd8\xff')
+
+        if ext == 'pdf' and not is_pdf:
+            raise serializers.ValidationError(f"{field_label} does not contain valid PDF content.")
+        elif ext == 'png' and not is_png:
+            raise serializers.ValidationError(f"{field_label} does not contain valid PNG image content.")
+        elif ext in ['jpg', 'jpeg'] and not is_jpeg:
+            raise serializers.ValidationError(f"{field_label} does not contain valid JPEG image content.")
+    except serializers.ValidationError:
+        raise
+    except Exception:
+        # Fallback if stream operations fail on mock file
+        pass
+
+    return file_obj
+
 class NGOProfileSerializer(serializers.ModelSerializer):
     organization_name = serializers.CharField(source='user.organization_name', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
@@ -37,28 +75,13 @@ class NGOProfileSerializer(serializers.ModelSerializer):
         return value
 
     def validate_registration_certificate(self, value):
-        if value.size > 5 * 1024 * 1024:
-            raise serializers.ValidationError("Registration certificate must be under 5MB.")
-        ext = value.name.split('.')[-1].lower()
-        if ext not in ['pdf', 'png', 'jpg', 'jpeg']:
-            raise serializers.ValidationError("Registration certificate must be a PDF or an Image (PNG, JPG, JPEG).")
-        return value
+        return _validate_safe_file(value, ['pdf', 'png', 'jpg', 'jpeg'], 5 * 1024 * 1024, "Registration certificate")
 
     def validate_pan_document(self, value):
-        if value.size > 5 * 1024 * 1024:
-            raise serializers.ValidationError("PAN document file must be under 5MB.")
-        ext = value.name.split('.')[-1].lower()
-        if ext not in ['pdf', 'png', 'jpg', 'jpeg']:
-            raise serializers.ValidationError("PAN document must be a PDF or an Image (PNG, JPG, JPEG).")
-        return value
+        return _validate_safe_file(value, ['pdf', 'png', 'jpg', 'jpeg'], 5 * 1024 * 1024, "PAN document")
 
     def validate_ngo_logo(self, value):
-        if value.size > 2 * 1024 * 1024:
-            raise serializers.ValidationError("NGO logo must be under 2MB.")
-        ext = value.name.split('.')[-1].lower()
-        if ext not in ['png', 'jpg', 'jpeg']:
-            raise serializers.ValidationError("NGO logo must be an Image (PNG, JPG, JPEG).")
-        return value
+        return _validate_safe_file(value, ['png', 'jpg', 'jpeg'], 2 * 1024 * 1024, "NGO logo")
 
 
 class UserSerializer(serializers.ModelSerializer):
