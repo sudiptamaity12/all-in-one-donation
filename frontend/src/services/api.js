@@ -9,7 +9,16 @@ const isAuthRoute = (url) => {
 
 const getErrorMessage = (error) => {
   const data = error?.response?.data;
-  if (typeof data === 'string') return data;
+  if (typeof data === 'string') {
+    // If Django returned HTML (e.g. 403 CSRF failure or 500 debug error)
+    if (data.includes('<html') || data.includes('<!DOCTYPE') || data.includes('<title>')) {
+      if (data.includes('CSRF verification failed')) {
+        return 'CSRF verification failed. Please check backend CORS and CSRF trusted origins.';
+      }
+      return 'Request failed. Please try again or check server logs.';
+    }
+    return data;
+  }
   if (data?.detail) return data.detail;
   if (data?.message) return data.message;
   return 'Something went wrong. Please try again.';

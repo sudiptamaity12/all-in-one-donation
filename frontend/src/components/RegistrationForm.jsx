@@ -83,9 +83,19 @@ const RegistrationForm = ({ isNGOInitial = false }) => {
       console.error("Registration error:", err.response?.data);
       if (err.response?.data) {
         const fieldErrors = err.response.data;
-        const firstError = Object.values(fieldErrors)[0];
-        const errorMsg = Array.isArray(firstError) ? firstError[0] : (typeof firstError === 'string' ? firstError : 'Registration failed');
-        toast.error(errorMsg);
+        if (typeof fieldErrors === 'string') {
+          if (fieldErrors.includes('<html') || fieldErrors.includes('<!DOCTYPE')) {
+            toast.error('Server error. Please ensure backend is properly configured.');
+          } else {
+            toast.error(fieldErrors);
+          }
+        } else if (typeof fieldErrors === 'object') {
+          const firstError = Object.values(fieldErrors)[0];
+          const errorMsg = Array.isArray(firstError) ? firstError[0] : (typeof firstError === 'string' ? firstError : 'Registration failed');
+          toast.error(errorMsg);
+        } else {
+          toast.error('Registration failed.');
+        }
       } else {
         toast.error('Registration failed. Please check your connection to the server.');
       }
